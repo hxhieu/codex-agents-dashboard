@@ -29,6 +29,7 @@ export function normalizeHookMetadata(
     sessionId,
     eventName,
     cwd: field(input.cwd, 2048) ?? "",
+    sessionName: field(input.session_name),
     toolName: field(input.tool_name),
     toolUseId: field(input.tool_use_id),
     agentId,

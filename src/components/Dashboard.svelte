@@ -83,7 +83,7 @@
 
     <section class="activity" aria-labelledby="activity-title">
       <div class="toolbar"><h1 id="activity-title">Agent activity <span>{families.length}</span></h1>
-        <div class="actions"><label class="search"><span aria-hidden="true">⌕</span><input aria-label="Filter sessions by machine, project, or session" placeholder="Find a machine or project…" bind:value={query} /></label><button class="clear" onclick={() => { agents = []; gap = false; }} disabled={!agents.length}>Clear view</button></div>
+        <div class="actions"><label class="search"><span aria-hidden="true">⌕</span><input aria-label="Filter sessions by machine, project, or session name" placeholder="Find a machine or project…" bind:value={query} /></label><button class="clear" onclick={() => { agents = []; gap = false; }} disabled={!agents.length}>Clear view</button></div>
       </div>
 
       {#if !agents.length}
@@ -95,7 +95,7 @@
           {#if !android}<a href="#connect">Connect an agent <span aria-hidden="true">↗</span></a>{/if}
         </div>
       {:else if !visible.length}
-        <div class="no-results"><h3>No matching sessions</h3><p>Try another machine, project, or session ID.</p><button onclick={() => { query = ''; }}>Reset filter</button></div>
+        <div class="no-results"><h3>No matching sessions</h3><p>Try another machine, project, or session name or ID.</p><button onclick={() => { query = ''; }}>Reset filter</button></div>
       {:else}
         <div class="grid">
           {#each visible as node (node.key)}

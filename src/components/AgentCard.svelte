@@ -54,7 +54,12 @@
     <span class="machine"><span aria-hidden="true">▣</span> {node.machine}<span class="harness">{node.harnessLabel}</span></span>
     <div class="card-actions">{#if agent}<StatusBadge status={agent.status} />{:else}<span class="unobserved">Parent not observed yet</span>{/if}{@render removeButton(node)}</div>
   </header>
-  <h2>{agent ? project(agent.cwd) : 'Parent session'}</h2>
+  {#if agent?.sessionName}
+    <h2 title={agent.sessionName}>{agent.sessionName}</h2>
+    <p class="project" title={agent.cwd}>{project(agent.cwd)}</p>
+  {:else}
+    <h2>{agent ? project(agent.cwd) : 'Parent session'}</h2>
+  {/if}
   <p class="path" title={agent?.cwd}>{agent?.cwd || 'Waiting for the next parent update'}</p>
   {#if agent}
     <div class="current"><span class="eyebrow">LATEST OBSERVED ACTIVITY</span><p>{Object.values(agent.tools).join(' · ') || agent.latestEvent}</p></div>
@@ -79,7 +84,8 @@
   .machine > span { margin-right: 4px; color: var(--faint); }
   .machine > .harness { margin: 0 0 0 7px; padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 9px; white-space: nowrap; }
   .unobserved { font-size: 10px; color: var(--faint); }
-  h2 { font-size: 21px; letter-spacing: -.5px; font-weight: 550; overflow-wrap: anywhere; margin: 16px 0 5px; }
+  h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; font-size: 21px; line-height: 1.25; letter-spacing: -.5px; font-weight: 550; overflow-wrap: anywhere; margin: 16px 0 5px; }
+  .project { margin: 0 0 6px; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
   .path { font: 10px/1.6 Consolas, monospace; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
   .current { border-top: 1px solid var(--divider); margin-top: 15px; padding-top: 12px; }
   .eyebrow { font-size: 8px; letter-spacing: 1px; color: var(--muted); }

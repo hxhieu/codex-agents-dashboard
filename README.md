@@ -45,7 +45,7 @@ The example includes Windows and POSIX commands. Reporting uses a one-second net
 
 Startup reporting runs only for fresh sessions. Resumed sessions appear on their next prompt or tool update; reporting is skipped during resume to avoid the observed CLI startup failure. After updating installed hooks, review changed handlers again using `/hooks`.
 
-Only session and tool metadata is broadcast. Prompt text, command arguments, and tool output are discarded.
+Only session and tool metadata is broadcast, including the session's name. Prompt text, command arguments, and tool output are discarded.
 
 ## Connect Claude Code hooks
 
@@ -66,6 +66,7 @@ Supported harness headers are `codex` and `claude-code`. Older hooks without `X-
 - Refresh or select **Clear view** to clear the current tab. New updates will populate it again.
 - Use the **×** button on a session or subagent to remove it from this tab, along with its nested subagents. The next update can bring it back fresh; this does not stop the actual agent.
 - Each tab shows up to 200 recent sessions, with parent cards sorted alphabetically by project name. Subagents appear inside their parent's card with their own status, activity, and last update. Select each subagent's header to expand or collapse its details; its status stays visible.
+- Each card is headed by the session's name, with its project underneath, and the filter matches the name. Until a name is reported, the project is the heading. The name is the one you set with `/rename`; otherwise Claude Code's own generated title appears once it writes one, while an unnamed Codex session shows no name. Claude's generated title summarizes what the session is about, so treat names as visible to anyone who can open the dashboard. A new name appears on the session's next update. Update the installed hooks' helper to enable reporting.
 - **Tokens used** shows cumulative **uncached input + output** for each session. Hover for the exact used count, raw total, input/output/cache breakdown and observation time. Codex uses its reported session counters; Claude combines distinct assistant requests. Parent counts do not add child rows again. `—` means the required breakdown has not arrived; update the installed hooks and copy the helper to enable reporting. Counts refresh on subsequent hooks, so logs that have not flushed yet can lag. No prompt text or session log is sent to the dashboard.
 - A running subagent can appear on its next tool update even if you missed its start event. Subagents that produce no new events after a refresh cannot be recovered from history.
 - Cards show the latest reported activity. Silence does not mean a session is idle or offline.

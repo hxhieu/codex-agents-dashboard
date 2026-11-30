@@ -1,8 +1,8 @@
-// Standalone hook filter: emit metadata and cumulative session counts only.
+// Standalone hook filter: emit metadata, the session name and cumulative counts only.
 // curl remains responsible for delivery; this helper stores no state.
 import { createReadStream } from "node:fs";
 import { spawn } from "node:child_process";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { open } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -32,6 +32,33 @@ export function codexTokensFromRecords(records) {
   }
 }
 
+/** Read the complete lines in a bounded tail of an append-only log. */
+async function tailLines(file, size) {
+  const start = Math.max(0, size - MAX_TAIL_BYTES);
+  const tail = Buffer.alloc(size - start);
+  const { bytesRead } = await file.read(tail, 0, tail.length, start);
+  const lines = tail.subarray(0, bytesRead).toString("utf8").split("\n");
+  if (start) lines.shift();
+  return lines;
+}
+
+/** Codex appends each rename to its session index; the newest non-empty entry for a thread wins. */
+async function codexSessionName(home, targetId) {
+  const file = await open(join(home, "session_index.jsonl"), "r");
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile()) return;
+    const lines = await tailLines(file, stat.size);
+    for (let index = lines.length - 1; index >= 0; index--) {
+      if (!lines[index].includes(targetId)) continue;
+      let row;
+      try { row = JSON.parse(lines[index]); } catch { continue; }
+      const name = row?.id === targetId ? string(row.thread_name) : undefined;
+      if (name) return name;
+    }
+  } finally { await file.close(); }
+}
+
 async function codexSessionTokens(path, targetId) {
   const file = await open(path, "r");
   try {
@@ -43,12 +70,7 @@ async function codexSessionTokens(path, targetId) {
     try { first = JSON.parse(head.subarray(0, headRead.bytesRead).toString("utf8").split("\n")[0]); } catch { return; }
     // Never label a parent's cumulative count as a child's token consumption.
     if (first?.type !== "session_meta" || first.payload?.id !== targetId) return;
-    const start = Math.max(0, stat.size - MAX_TAIL_BYTES);
-    const tail = Buffer.alloc(Math.min(stat.size, MAX_TAIL_BYTES));
-    const { bytesRead } = await file.read(tail, 0, tail.length, start);
-    const lines = tail.subarray(0, bytesRead).toString("utf8").split("\n");
-    if (start) lines.shift();
-    return codexTokensFromRecords(lines);
+    return codexTokensFromRecords(await tailLines(file, stat.size));
   } finally { await file.close(); }
 }
 
@@ -84,8 +106,23 @@ export function claudeTokenAccumulator(targetId) {
   };
 }
 
-async function claudeSessionTokens(path, targetId) {
+/** Claude re-appends titles as the log grows: /rename's custom title outranks the generated default. */
+function claudeNameTracker(targetId) {
+  let custom, generated;
+  return {
+    add(row) {
+      // Subagent logs carry the parent's session ID, so a child never inherits its parent's name.
+      if (row?.sessionId !== targetId) return;
+      if (row.type === "custom-title") custom = string(row.customTitle);
+      else if (row.type === "ai-title") generated = string(row.aiTitle) ?? generated;
+    },
+    result: () => custom ?? generated,
+  };
+}
+
+async function claudeSession(path, targetId) {
   const accumulator = claudeTokenAccumulator(targetId);
+  const names = claudeNameTracker(targetId);
   const stream = createReadStream(path, { encoding: "utf8" });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   let bytes = 0;
@@ -100,13 +137,17 @@ async function claudeSessionTokens(path, targetId) {
   try {
     for await (const line of lines) {
       if (line.length > 8 * 1024 * 1024) { failed = true; break; }
-      try { accumulator.add(JSON.parse(line)); } catch { /* Ignore partial/non-JSON records. */ }
+      try {
+        const row = JSON.parse(line);
+        names.add(row);
+        accumulator.add(row);
+      } catch { /* Ignore partial/non-JSON records. */ }
     }
-    if (!failed) return accumulator.result();
+    if (!failed) return { usage: accumulator.result(), name: names.result() };
   } finally { lines.close(); stream.destroy(); }
 }
 
-export async function enrichHook(payload, harness) {
+export async function enrichHook(payload, harness, codexHome = process.env.CODEX_HOME || join(homedir(), ".codex")) {
   const report = {};
   for (const key of ["session_id", "hook_event_name", "tool_name", "tool_use_id", "agent_id", "agent_type", "cwd"]) {
     const value = string(payload?.[key], key === "cwd" ? 2048 : 256);
@@ -115,6 +156,12 @@ export async function enrichHook(payload, harness) {
   if (!report.session_id || !["codex", "claude-code"].includes(harness)) return report;
   const child = report.agent_id && report.agent_id !== report.session_id;
   const targetId = child ? report.agent_id : report.session_id;
+  if (harness === "codex") {
+    try {
+      const name = await codexSessionName(codexHome, targetId);
+      if (name) report.session_name = name;
+    } catch { /* An unnamed thread, or a Codex home without an index, stays unnamed. */ }
+  }
   let path = child && payload.agent_transcript_path ? payload.agent_transcript_path : payload.transcript_path;
   if (typeof path !== "string" || !path.endsWith(".jsonl")) return report;
   if (harness === "claude-code" && child && !payload.agent_transcript_path) {
@@ -123,7 +170,10 @@ export async function enrichHook(payload, harness) {
     if (basename(path) !== filename) path = join(dirname(path), basename(path, ".jsonl"), "subagents", filename);
   }
   try {
-    const usage = harness === "codex" ? await codexSessionTokens(path, targetId) : await claudeSessionTokens(path, targetId);
+    const { usage, name } = harness === "codex"
+      ? { usage: await codexSessionTokens(path, targetId) }
+      : await claudeSession(path, targetId) ?? {};
+    if (name) report.session_name = name;
     if (usage) report.session_token_usage = usage;
   } catch { /* Missing/unflushed logs leave totals unknown, without interrupting the CLI. */ }
   return report;

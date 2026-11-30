@@ -28,6 +28,7 @@ export interface AgentEvent {
   eventName: HookEventName;
   receivedAt: string;
   cwd: string;
+  sessionName?: string;
   toolName?: string;
   toolUseId?: string;
   agentId?: string;

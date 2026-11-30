@@ -9,6 +9,8 @@ export interface Agent {
   sessionId: string;
   parentSessionId?: string;
   agentType?: string;
+  /** Set with /rename, or the harness's own default; unknown until a hook reports it. */
+  sessionName?: string;
   tokenUsage?: SessionTokenUsage;
   cwd: string;
   status: string;
@@ -64,7 +66,7 @@ export function groupAgents(agents: Agent[], query = ""): AgentNode[] {
   const search = query.trim().toLowerCase();
   function filter(node: AgentNode): AgentNode | undefined {
     const agent = node.agent;
-    if (!search || `${node.harness} ${node.harnessLabel} ${node.machine} ${node.sessionId} ${agent?.cwd ?? ""} ${agent?.agentType ?? ""}`.toLowerCase().includes(search)) return node;
+    if (!search || `${node.harness} ${node.harnessLabel} ${node.machine} ${node.sessionId} ${agent?.sessionName ?? ""} ${agent?.cwd ?? ""} ${agent?.agentType ?? ""}`.toLowerCase().includes(search)) return node;
     const children = node.children.map(filter).filter((child): child is AgentNode => !!child);
     return children.length ? { ...node, children } : undefined;
   }
@@ -208,6 +210,7 @@ export function applyEvent(agents: Agent[], event: AgentEvent): Agent[] {
     sessionId,
     parentSessionId: previous?.parentSessionId ?? (isSubagent ? event.sessionId : undefined),
     agentType: event.agentType ?? previous?.agentType,
+    sessionName: event.sessionName ?? previous?.sessionName,
     tokenUsage: event.tokenUsage && (!previous?.tokenUsage || event.tokenUsage.observedAt >= previous.tokenUsage.observedAt)
       ? event.tokenUsage : previous?.tokenUsage,
     cwd: event.cwd || previous?.cwd || "",
